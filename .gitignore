@@ -5,3 +5,4 @@ dist
 *.log
 __pycache__
 server/data
+*.mp4
