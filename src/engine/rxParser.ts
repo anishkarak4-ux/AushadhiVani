@@ -64,15 +64,28 @@ function extractLeadingDrugPhrase(text: string): string {
   return kept.join(' ').trim();
 }
 
+function normalizeIndicDigits(text: string): string {
+  const bengaliDigits = '০১২৩৪৫৬৭৮৯';
+  const devanagariDigits = '०१२३४৫৬७८९'.replace('৫', '५');
+  return text
+    .replace(/[০-৯]/g, (d) => String(bengaliDigits.indexOf(d)))
+    .replace(/[०-९]/g, (d) => String(devanagariDigits.indexOf(d)));
+}
+
 function findDrugInKnowledge(clauseLower: string): {
   entry: DrugKnowledgeEntry | null;
   matchedAlias: string | null;
 } {
   for (const entry of INDIAN_DRUG_KNOWLEDGE) {
     for (const alias of entry.aliases) {
-      const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(`\\b${escaped}\\b`, 'i');
-      if (regex.test(clauseLower)) {
+      const isAscii = /^[\x00-\x7F]+$/.test(alias);
+      if (isAscii) {
+        const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(`\\b${escaped}\\b`, 'i');
+        if (regex.test(clauseLower)) {
+          return { entry, matchedAlias: alias };
+        }
+      } else if (clauseLower.includes(alias)) {
         return { entry, matchedAlias: alias };
       }
     }
@@ -152,7 +165,7 @@ function extractStrength(
   }
 
   const standaloneNumMatch = clause.match(
-    /\b(?:metformin|amlo\w*|glime\w*|telm\w*|atorva\w*|thyro\w*|pan\w*|dolo|paracetamol|ecosprin|crocin)\s+(\d+(?:\.\d+)?)\b/i
+    /(?:metformin|amlo\w*|glime\w*|telm\w*|atorva\w*|thyro\w*|pan\w*|dolo|paracetamol|ecosprin|crocin|মেটফ\S*|অ্যামলো\S*|এমলো\S*|থাইর\S*|প্যান\S*|ডোলো|প্যারাসি\S*|मेटफ\S*|एमलो\S*|थायर\S*|पैंटो\S*|डोलो)\s+(\d+(?:\.\d+)?)\b/i
   );
   if (standaloneNumMatch) {
     const num = Number.parseFloat(standaloneNumMatch[1]);
@@ -185,7 +198,10 @@ function extractSlotsAndCustomTimes(clauseLower: string): {
   const customTimes: Partial<Record<TimeSlot, string>> = {};
 
   if (
-    /\b(subah[- ]*shaam|morning[- ]*(?:and|&)?[- ]*night|do baar|twice|bd)\b/i.test(
+    /\b(subah[- ]*shaam|sokal[- ]*(?:raat|sondha)|morning[- ]*(?:and|&)?[- ]*night|do baar|du\s*bar|twice|bd)\b/i.test(
+      clauseLower
+    ) ||
+    /(सुबह[- ]*शाम|दिन\s*में\s*दो\s*बार|সকাল[- ]*(?:রাত|সন্ধ্যা)|দিনে\s*(?:দুই|২)\s*বার)/.test(
       clauseLower
     )
   ) {
@@ -194,22 +210,32 @@ function extractSlotsAndCustomTimes(clauseLower: string): {
   }
 
   if (
-    /\b(teen baar|3 baar|thrice|tds|subah[- ,]*dopahar[- ,]*(?:aur )?raat)\b/i.test(
+    /\b(teen baar|3 baar|tin\s*bar|thrice|tds|subah[- ,]*dopahar[- ,]*(?:aur )?raat|sokal[- ,]*dupur[- ,]*(?:ar |o )?raat)\b/i.test(
       clauseLower
-    )
+    ) ||
+    /(तीन\s*बार|3\s*बार|দিনে\s*(?:তিন|৩)\s*বার|সকাল[- ,]*দুপুর[- ,]*রাত)/.test(clauseLower)
   ) {
     slots.add('morning');
     slots.add('afternoon');
     slots.add('night');
   }
 
-  if (/\b(subah|morning|savere|od|nashta|nashte)\b/i.test(clauseLower)) {
+  if (
+    /\b(subah|sokal|morning|savere|od|nashta|nashte)\b/i.test(clauseLower) ||
+    /(सुबह|सवेरे|सकाल|সকাল)/.test(clauseLower)
+  ) {
     slots.add('morning');
   }
-  if (/\b(dopahar|afternoon|lunch)\b/i.test(clauseLower)) {
+  if (
+    /\b(dopahar|dupur|afternoon|lunch)\b/i.test(clauseLower) ||
+    /(दोपहर|দুপুর)/.test(clauseLower)
+  ) {
     slots.add('afternoon');
   }
-  if (/\b(raat|shaam|night|evening|hs|sone)\b/i.test(clauseLower)) {
+  if (
+    /\b(raat|rate|raate|shaam|sondha|bikel|night|evening|hs|sone)\b/i.test(clauseLower) ||
+    /(रात|शाम|রাত|রাতে|সন্ধ্যা|বিকেল)/.test(clauseLower)
+  ) {
     slots.add('night');
   }
 
@@ -241,13 +267,26 @@ function extractFoodRule(
   clauseLower: string,
   knowledge: DrugKnowledgeEntry | null
 ): FoodRule {
-  if (/\b(khaali pet|khali pet|empty stomach|subah bina khaye)\b/i.test(clauseLower)) {
+  if (
+    /\b(khaali pet|khali pet|khali pete|empty stomach|subah bina khaye)\b/i.test(clauseLower) ||
+    /(खाली\s*पेट|খালি\s*পেটে)/.test(clauseLower)
+  ) {
     return 'empty_stomach';
   }
-  if (/\b(khane se pehle|khane ke pehle|before food|before meal)\b/i.test(clauseLower)) {
+  if (
+    /\b(khane se pehle|khane ke pehle|khawar age|khabarer age|before food|before meal)\b/i.test(
+      clauseLower
+    ) ||
+    /(खाने\s*से\s*पहले|खाने\s*के\s*पहले|খাওয়ার\s*আগে|খাবারের\s*আগে)/.test(clauseLower)
+  ) {
     return 'before_food';
   }
-  if (/\b(khane ke baad|khana khane ke baad|after food|after meal)\b/i.test(clauseLower)) {
+  if (
+    /\b(khane ke baad|khana khane ke baad|khawar por|khabar por|khabarer por|after food|after meal)\b/i.test(
+      clauseLower
+    ) ||
+    /(खाने\s*के\s*बाद|খাওয়ার\s*পর|খাবারের\s*পর)/.test(clauseLower)
+  ) {
     return 'after_food';
   }
   return knowledge?.typicalFoodRule ?? 'after_food';
@@ -257,15 +296,15 @@ function extractDurationDays(clauseLower: string): {
   days: number;
   explicitDuration: boolean;
 } {
-  const dayMatch = clauseLower.match(/(\d+)\s*(?:din|dino|day|days)\b/i);
+  const dayMatch = clauseLower.match(/(\d+)\s*(?:din|dino|day|days|দিন|दिन)/i);
   if (dayMatch) {
     return { days: Math.max(1, Math.min(180, Number.parseInt(dayMatch[1], 10))), explicitDuration: true };
   }
-  const weekMatch = clauseLower.match(/(\d+)\s*(?:hafte|week|weeks)\b/i);
+  const weekMatch = clauseLower.match(/(\d+)\s*(?:hafte|soptaho|week|weeks|সপ্তাহ|हफ्ते)/i);
   if (weekMatch) {
     return { days: Math.max(1, Number.parseInt(weekMatch[1], 10) * 7), explicitDuration: true };
   }
-  const monthMatch = clauseLower.match(/(\d+)\s*(?:mahine|mahina|month|months)\b/i);
+  const monthMatch = clauseLower.match(/(\d+)\s*(?:mahine|mahina|maas|month|months|মাস|महीने|महीना)/i);
   if (monthMatch) {
     return { days: Math.max(1, Number.parseInt(monthMatch[1], 10) * 30), explicitDuration: true };
   }
@@ -343,7 +382,7 @@ function assessConfidence(params: {
  * Zero-key deterministic parser for code-mixed Indian clinical prescriptions.
  */
 export function parseDoctorDictation(rawTranscript: string): ParseResult {
-  const trimmed = rawTranscript.trim();
+  const trimmed = normalizeIndicDigits(rawTranscript).trim();
   if (!trimmed) {
     return {
       rawTranscript,

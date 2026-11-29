@@ -39,6 +39,28 @@ describe('rxParser', () => {
     expect(amlodipine.remainingPills).toBe(30);
   });
 
+  it('parses Bengali and Banglish code-mixed OPD dictations including Bengali digits', () => {
+    const banglish = parseDoctorDictation(
+      'Metformin 500, sokal-raat khawar por, 30 din. Amlodipine 5, raat e ekta, 30 din.'
+    );
+    expect(banglish.items).toHaveLength(2);
+    expect(banglish.items[0].slots).toEqual(['morning', 'night']);
+    expect(banglish.items[0].foodRule).toBe('after_food');
+    expect(banglish.items[1].slots).toEqual(['night']);
+
+    const bengaliScript = parseDoctorDictation(
+      'মেটফরমিন ৫০০, সকাল রাত খাওয়ার পর, ৩০ দিন। অ্যামলোডিপিন ৫, রাতে একটা, ৩০ দিন।'
+    );
+    expect(bengaliScript.items).toHaveLength(2);
+    expect(bengaliScript.items[0].drugName).toBe('Metformin');
+    expect(bengaliScript.items[0].strength).toBe('500 mg');
+    expect(bengaliScript.items[0].slots).toEqual(['morning', 'night']);
+    expect(bengaliScript.items[0].durationDays).toBe(30);
+    expect(bengaliScript.items[1].drugName).toBe('Amlodipine');
+    expect(bengaliScript.items[1].strength).toBe('5 mg');
+    expect(bengaliScript.items[1].slots).toEqual(['night']);
+  });
+
   it('resolves mid-sentence doctor self-corrections cleanly', () => {
     const result = parseDoctorDictation(
       'Thyronorm 50, raat ko... nahi subah khaali pet ek goli, 30 din.'

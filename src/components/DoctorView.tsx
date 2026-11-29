@@ -51,7 +51,7 @@ export function DoctorView({
   );
   const [isListening, setIsListening] = useState(false);
   const [micStatus, setMicStatus] = useState<MicStatus>('starting');
-  const [dictationLang, setDictationLang] = useState<'en' | 'hi'>('en');
+  const [dictationLang, setDictationLang] = useState<LanguageCode>('en');
   const [micError, setMicError] = useState<string | null>(null);
   const [verifiedLowIds, setVerifiedLowIds] = useState<Record<string, boolean>>({});
   const [sentConfirmation, setSentConfirmation] = useState(false);
@@ -151,7 +151,7 @@ export function DoctorView({
                   15-Second OPD Voice Rx
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Patient: {patientName} ({patientAge} yrs) · Speaks Hinglish / EN-IN
+                  Patient: {patientName} ({patientAge} yrs) · Speaks Hinglish / Hindi / Bengali
                 </p>
               </div>
             </div>
@@ -211,6 +211,18 @@ export function DoctorView({
                 }`}
               >
                 HI-IN (Hindi)
+              </button>
+              <button
+                type="button"
+                disabled={isListening}
+                onClick={() => setDictationLang('bn')}
+                className={`rounded-md px-2 py-0.5 font-semibold ${
+                  dictationLang === 'bn'
+                    ? 'bg-teal-700 text-white'
+                    : 'bg-white text-slate-600 border border-slate-200'
+                }`}
+              >
+                BN-IN (Bengali)
               </button>
             </div>
             <p className="mt-1.5 text-xs text-slate-500">
