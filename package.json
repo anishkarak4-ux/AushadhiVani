@@ -1,0 +1,29 @@
+{
+  "name": "aushadhivani",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AushadhiVani - Voice-first prescription, dose logging, and caregiver adherence prototype for India",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server/index.mjs",
+    "preview": "node server/index.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "lucide-react": "^1.81.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

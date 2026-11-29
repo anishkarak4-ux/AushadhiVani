@@ -1,0 +1,13 @@
+services:
+  aushadhivani:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      # Optional enhancement key. Leave blank: AushadhiVani starts and runs end-to-end without any secret keys.
+      - VITE_OPTIONAL_GEMINI_KEY=${VITE_OPTIONAL_GEMINI_KEY:-}
+    restart: unless-stopped
