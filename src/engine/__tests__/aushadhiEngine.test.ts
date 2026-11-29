@@ -119,6 +119,13 @@ describe('voiceIntent & grounded Q&A', () => {
     const bengaliFood = answerPatientQuestion('এই ওষুধ খালি পেটে খাব কি', seed.items, 'bn');
     expect(bengaliFood.answered).toBe(true);
 
+    const bengaliPurpose = answerPatientQuestion('অ্যামলোডিপিন কিসের ওষুধ', seed.items, 'bn');
+    expect(bengaliPurpose.answered).toBe(true);
+    expect(bengaliPurpose.matchedDrugs).toEqual(['Amlodipine']);
+
+    const bengaliStock = answerPatientQuestion('কটা বড়ি বাকি আছে', seed.items, 'bn');
+    expect(bengaliStock.answered).toBe(true);
+
     // Must refuse stopping/modifying doses AND must refuse unprescribed drugs
     const unsafeAns = answerPatientQuestion(
       'Can I stop BP medicine if I feel fine?',

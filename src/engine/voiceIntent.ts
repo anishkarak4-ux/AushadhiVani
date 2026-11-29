@@ -8,13 +8,13 @@ export type BinaryIntent = 'yes' | 'no' | 'unclear';
 const TAKEN_PATTERNS = [
   /\b(kha\s*li|kha\s*liya|khali|le\s*li|le\s*liya|ho\s*gaya|ho\s*gayi|done|taken|yes|haan|ha|han|ji)\b/i,
   /\b(kheye\s*niyechi|kheyechi|niyechi|hae|hya)\b/i,
-  /(खा\s*ली|खा\s*लिया|ले\s*ली|ले\s*लिया|हो\s*गया|हो\s*गई|हां|हाँ|जी\s*हां|খেয়েছি|খেয়ে\s*নিয়েছি|নিয়েছি|হয়ে\s*গেছে|হ্যাঁ)/,
+  /(खा\s*ली|खा\s*लिया|ले\s*ली|ले\s*लिया|हो\s*गया|हो\s*गई|हां|हाँ|जी\s*हां|খেয়েছি|খেয়ে\s*নিয়েছি|খেয়ে\s*ফেলেছি|খেয়ে\s*নিলাম|খাইছি|নিয়েছি|নিয়ে\s*নিয়েছি|হয়ে\s*গেছে|হয়েছে|হ্যাঁ)/,
 ];
 
 const SNOOZE_PATTERNS = [
   /\b(baad\s*mein|baad\s*me|abhi\s*nahi|thodi\s*der|later|snooze|not\s*now|wait|15\s*min)\b/i,
   /\b(pore\s*khabo|ekhon\s*na|pore)\b/i,
-  /(बाद\s*में|अभी\s*नहीं|थोड़ी\s*देर|रुको|পরে|এখন\s*না|একটু\s*পরে)/,
+  /(बाद\s*में|अभी\s*नहीं|थोड़ी\s*देर|रुको|পরে|পরে\s*খাব|একটু\s*পরে|এখন\s*না)/,
 ];
 
 const NO_PATTERNS = [
@@ -37,6 +37,7 @@ const DRUG_SCRIPT_ALIASES: Record<string, string[]> = {
     'डायबिटीज',
     'मधुमेह',
     'মেটফরমিন',
+    'মেটফর্মিন',
     'সুগার',
     'ডায়াবেটিস',
   ],
@@ -55,6 +56,8 @@ const DRUG_SCRIPT_ALIASES: Record<string, string[]> = {
     'ब्लड प्रेशर',
     'प्रेशर',
     'অ্যামলোডিপিন',
+    'এমলোডিপিন',
+    'অ্যামলোডিপাইন',
     'প্রেসার',
     'রক্তচাপ',
   ],
@@ -293,7 +296,7 @@ export function answerPatientQuestion(
     /(kis\s*liye|kisliye|kaam|kya karti|purpose|for what|why|use|benefit|fayda|kya hai)/i.test(
       lower
     ) ||
-    /(किस\s*लिए|किसलिए|किस\s*काम|क्या\s*काम|फायदा|इस्तेमाल|क्यों|इलाज|কিসের|কাজ|কেন)/.test(
+    /(किस\s*लिए|किसलिए|किस\s*काम|क्या\s*काम|फायदा|इस्तेमाल|क्यों|इलाज|কিসের|কীসের|কি\s*জন্য|কী\s*জন্য|কাজ|কেন|উপকার)/.test(
       lower
     )
   ) {
@@ -316,7 +319,7 @@ export function answerPatientQuestion(
     /(kitni\s*goli|bachi|bacha|stock|remaining|left|khatam|how many|kitne din|duration|days)/i.test(
       lower
     ) ||
-    /(कितनी|कितना|कितने|बची|बचा|स्टॉक|खत्म|দিন|কটা|কত|বাকি)/.test(lower)
+    /(कितनी|कितना|कितने|बची|बचा|स्टॉक|खत्म|দিন|কটা|কত|কয়দিন|কদিন|বাকি|স্টক)/.test(lower)
   ) {
     const text = targetItems
       .map((item) => {
@@ -337,7 +340,7 @@ export function answerPatientQuestion(
     /(kab|time|kitni baar|when|schedule|timing|subah|dopahar|shaam|raat|morning|afternoon|night|evening|precaution|sawdhani|dose|tablet|mg|power|strength|kaise)/i.test(
       lower
     ) ||
-    /(कब|समय|टाइम|सुबह|दोपहर|शाम|रात|सावधानी|कैसे|डोज|खुराक|बजे|मॉर्निंग|नाइट|व्हेन|कখন|সকাল|দুপুর|রাত|সতর্কতা|কিভাবে)/.test(
+    /(कब|समय|टाइम|सुबह|दोपहर|शाम|रात|सावधानी|कैसे|डोज|खुराक|बजे|मॉर्निंग|नाइट|व्हेन|कখন|সকাল|দুপুর|রাত|বিকেল|সন্ধ্যা|কয়বার|কবার|সতর্কতা|কিভাবে|কীভাবে)/.test(
       lower
     )
   ) {

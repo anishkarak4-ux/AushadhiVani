@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listenOnce, type SpeechRecognitionInstance } from '../speechService';
+import {
+  listenOnce,
+  speakText,
+  splitTextIntoTtsChunks,
+  stopSpeaking,
+  type SpeechRecognitionInstance,
+} from '../speechService';
 
 let createdInstances: MockSpeechRecognition[] = [];
 
@@ -174,5 +180,54 @@ describe('speechService mic session stability', () => {
     createdInstances[0].emitError('not-allowed');
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError.mock.calls[0][0]).toContain('Microphone permission denied');
+  });
+});
+
+describe('speechService Bengali/multilingual TTS fallback', () => {
+  it('splits long Bengali prescription readouts into <=160 char chunks cleanly', () => {
+    const longText =
+      'নমস্কার। আপনার ডাক্তারবাবু এই ওষুধগুলো দিয়েছেন: ওষুধ ১: Metformin 500 mg। এটি রক্তের সুগার নিয়ন্ত্রণে রাখার জন্য। এটি সকাল (9:00 AM), রাত (9:00 PM), খাবারের পর খাবেন। সতর্কতা: পেটের অস্বস্তি এড়াতে সবসময় খাবারের পর খান।';
+    const chunks = splitTextIntoTtsChunks(longText, 160);
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const c of chunks) {
+      expect(c.length).toBeLessThanOrEqual(160);
+    }
+  });
+
+  it('routes Bengali TTS to /api/tts MP3 chunks when OS has no bn voice installed', async () => {
+    vi.useRealTimers();
+    const playedUrls: string[] = [];
+
+    class MockAudio {
+      src = '';
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(url: string) {
+        this.src = url;
+        playedUrls.push(url);
+      }
+      play() {
+        setTimeout(() => this.onended?.(), 5);
+        return Promise.resolve();
+      }
+      pause() {}
+    }
+
+    (globalThis as any).Audio = MockAudio;
+    (globalThis as any).window.speechSynthesis = {
+      getVoices: () => [{ lang: 'en-US', name: 'Microsoft David' }],
+      cancel: vi.fn(),
+      speak: vi.fn(),
+    };
+
+    const done = new Promise<void>((resolve) => {
+      speakText('সকাল ৯টা বেজেছে। খাবারের পর ওষুধ খান।', 'bn', resolve);
+    });
+    await done;
+
+    expect(playedUrls.length).toBeGreaterThanOrEqual(1);
+    expect(playedUrls[0]).toContain('/api/tts?lang=bn&text=');
+    stopSpeaking();
+    delete (globalThis as any).Audio;
   });
 });

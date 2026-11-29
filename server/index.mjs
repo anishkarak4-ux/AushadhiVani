@@ -117,6 +117,39 @@ export function createAushadhiApp({
         return;
       }
 
+      if (pathname === '/api/tts' && req.method === 'GET') {
+        const text = (urlObj.searchParams.get('text') ?? '').trim().slice(0, 200);
+        const langParam = (urlObj.searchParams.get('lang') ?? 'bn').toLowerCase();
+        const tl = ['bn', 'hi', 'en'].includes(langParam) ? langParam : 'bn';
+        if (!text) {
+          sendJson(res, 400, { error: 'Missing text parameter.' });
+          return;
+        }
+        try {
+          const ttsUrl = `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=${encodeURIComponent(
+            tl
+          )}&q=${encodeURIComponent(text)}`;
+          const upstream = await fetch(ttsUrl, {
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+          });
+          if (!upstream.ok) {
+            sendJson(res, 502, { error: `Upstream TTS returned ${upstream.status}` });
+            return;
+          }
+          const audioBuf = Buffer.from(await upstream.arrayBuffer());
+          res.writeHead(200, {
+            'Content-Type': 'audio/mpeg',
+            'Content-Length': audioBuf.length,
+            'Cache-Control': 'public, max-age=3600',
+            'Access-Control-Allow-Origin': '*',
+          });
+          res.end(audioBuf);
+        } catch {
+          sendJson(res, 503, { error: 'TTS service unreachable offline.' });
+        }
+        return;
+      }
+
       if (pathname === '/api/auth/login' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const user = verifyUserCredentials(store.state.users, body.identifier, body.password);

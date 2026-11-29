@@ -43,6 +43,9 @@ describe('Unified Auth & RBAC server', () => {
     expect(res.status).toBe(200);
     expect(res.data.ok).toBe(true);
     expect(res.data.mode).toBe('unified-server');
+
+    const badTts = await api('/api/tts?lang=bn');
+    expect(badTts.status).toBe(400);
   });
 
   it('authenticates Doctor, Patient, and Caregiver on a single host and enforces role boundaries', async () => {

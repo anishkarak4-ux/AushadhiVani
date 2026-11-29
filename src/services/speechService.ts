@@ -57,6 +57,9 @@ const FATAL_SPEECH_ERRORS = new Set([
   'language-not-supported',
 ]);
 
+let activeAudioElement: HTMLAudioElement | null = null;
+let ttsSessionId = 0;
+
 export function isSpeechRecognitionSupported(): boolean {
   if (typeof window === 'undefined') return false;
   const w = window as unknown as {
@@ -70,9 +73,131 @@ export function isSpeechSynthesisSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
 
-export function speakText(
+export function splitTextIntoTtsChunks(text: string, maxLen = 160): string[] {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return [];
+  if (cleaned.length <= maxLen) return [cleaned];
+
+  const sentences = cleaned
+    .split(/(?<=[।.?!,:;])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const sentence of sentences) {
+    if (sentence.length > maxLen) {
+      if (current) {
+        chunks.push(current);
+        current = '';
+      }
+      const words = sentence.split(' ');
+      let part = '';
+      for (const word of words) {
+        if ((part ? `${part} ${word}` : word).length > maxLen) {
+          if (part) chunks.push(part);
+          part = word;
+        } else {
+          part = part ? `${part} ${word}` : word;
+        }
+      }
+      if (part) chunks.push(part);
+      continue;
+    }
+
+    const candidate = current ? `${current} ${sentence}` : sentence;
+    if (candidate.length > maxLen) {
+      chunks.push(current);
+      current = sentence;
+    } else {
+      current = candidate;
+    }
+  }
+
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+async function getBrowserVoices(): Promise<SpeechSynthesisVoice[]> {
+  if (!isSpeechSynthesisSupported()) return [];
+  const existing = window.speechSynthesis.getVoices();
+  if (existing.length > 0) return existing;
+
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve(window.speechSynthesis.getVoices());
+    };
+    const timer = setTimeout(finish, 250);
+    window.speechSynthesis.onvoiceschanged = () => {
+      clearTimeout(timer);
+      finish();
+    };
+  });
+}
+
+function findMatchingBrowserVoice(
+  voices: SpeechSynthesisVoice[],
+  language: LanguageCode
+): SpeechSynthesisVoice | null {
+  const targetLocale = LANGUAGE_LABELS[language].speechLocale.toLowerCase();
+  return (
+    voices.find((v) => v.lang.toLowerCase() === targetLocale) ??
+    voices.find((v) => v.lang.toLowerCase().startsWith(`${language}-`)) ??
+    voices.find((v) => v.lang.toLowerCase() === language) ??
+    null
+  );
+}
+
+async function playServerTtsSequence(
   text: string,
   language: LanguageCode,
+  sessionId: number
+): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') {
+    return false;
+  }
+
+  const chunks = splitTextIntoTtsChunks(text, 160);
+  if (chunks.length === 0) return true;
+
+  for (const chunk of chunks) {
+    if (sessionId !== ttsSessionId) return true;
+
+    const url = `/api/tts?lang=${encodeURIComponent(language)}&text=${encodeURIComponent(chunk)}`;
+    const ok = await new Promise<boolean>((resolve) => {
+      const audio = new Audio(url);
+      activeAudioElement = audio;
+      audio.onended = () => {
+        if (activeAudioElement === audio) activeAudioElement = null;
+        resolve(true);
+      };
+      audio.onerror = () => {
+        if (activeAudioElement === audio) activeAudioElement = null;
+        resolve(false);
+      };
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          if (activeAudioElement === audio) activeAudioElement = null;
+          resolve(false);
+        });
+      }
+    });
+
+    if (!ok) return false;
+  }
+  return true;
+}
+
+function speakWithBrowserSynthesis(
+  text: string,
+  language: LanguageCode,
+  voice: SpeechSynthesisVoice | null,
+  sessionId: number,
   onEnd?: () => void
 ): void {
   if (!isSpeechSynthesisSupported()) {
@@ -81,26 +206,77 @@ export function speakText(
   }
 
   window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  const targetLocale = LANGUAGE_LABELS[language].speechLocale;
-  utterance.lang = targetLocale;
-  utterance.rate = language === 'en' ? 0.96 : 0.92;
-  utterance.pitch = 1.0;
+  setTimeout(() => {
+    if (sessionId !== ttsSessionId) return;
+    if (typeof window.speechSynthesis.resume === 'function') {
+      window.speechSynthesis.resume();
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = LANGUAGE_LABELS[language].speechLocale;
+    utterance.rate = language === 'en' ? 0.96 : 0.92;
+    utterance.pitch = 1.0;
+    if (voice) {
+      utterance.voice = voice;
+    }
+    utterance.onend = () => {
+      if (sessionId === ttsSessionId) onEnd?.();
+    };
+    utterance.onerror = () => {
+      if (sessionId === ttsSessionId) onEnd?.();
+    };
+    window.speechSynthesis.speak(utterance);
+  }, 40);
+}
 
-  const voices = window.speechSynthesis.getVoices();
-  const exactVoice =
-    voices.find((v) => v.lang.toLowerCase() === targetLocale.toLowerCase()) ??
-    voices.find((v) => v.lang.toLowerCase().startsWith(language));
-  if (exactVoice) {
-    utterance.voice = exactVoice;
-  }
+/**
+ * Speaks text reliably across Windows, Mac, Linux, and Docker browsers:
+ * - Uses native OS/Chrome voice when available for that language (e.g. Google Hindi / English).
+ * - Automatically falls back to zero-key server audio (/api/tts) when the OS lacks a voice
+ *   (common for Bengali bn-IN on Windows Chrome), then to browser speechSynthesis if offline.
+ */
+export function speakText(
+  text: string,
+  language: LanguageCode,
+  onEnd?: () => void
+): void {
+  stopSpeaking();
+  const sessionId = ++ttsSessionId;
 
-  utterance.onend = () => onEnd?.();
-  utterance.onerror = () => onEnd?.();
-  window.speechSynthesis.speak(utterance);
+  void (async () => {
+    const voices = await getBrowserVoices();
+    if (sessionId !== ttsSessionId) return;
+
+    const matchedVoice = findMatchingBrowserVoice(voices, language);
+    if (matchedVoice) {
+      speakWithBrowserSynthesis(text, language, matchedVoice, sessionId, onEnd);
+      return;
+    }
+
+    // No native voice installed for this language (e.g. Bengali on Windows Chrome) -> stream /api/tts MP3
+    const playedViaServer = await playServerTtsSequence(text, language, sessionId);
+    if (sessionId !== ttsSessionId) return;
+
+    if (playedViaServer) {
+      onEnd?.();
+      return;
+    }
+
+    // Offline / static-host fallback
+    speakWithBrowserSynthesis(text, language, null, sessionId, onEnd);
+  })();
 }
 
 export function stopSpeaking(): void {
+  ttsSessionId += 1;
+  if (activeAudioElement) {
+    try {
+      activeAudioElement.pause();
+      activeAudioElement.src = '';
+    } catch {
+      // ignore
+    }
+    activeAudioElement = null;
+  }
   if (isSpeechSynthesisSupported()) {
     window.speechSynthesis.cancel();
   }
@@ -256,7 +432,6 @@ export function listenOnce(options: {
       if (settled || aborted || stoppedByUser) return;
 
       if (event.error === 'no-speech' || event.error === 'aborted') {
-        // Browser paused silently while user hasn't clicked Stop yet; let onend restart smoothly.
         return;
       }
 
@@ -280,7 +455,6 @@ export function listenOnce(options: {
     recognition.onend = () => {
       if (settled || aborted) return;
 
-      // Preserve anything recognized in this segment before Chrome ended it
       if (currentSegmentText.trim()) {
         accumulatedFinal = `${accumulatedFinal} ${currentSegmentText}`.replace(/\s+/g, ' ').trim();
         currentSegmentText = '';
@@ -291,8 +465,6 @@ export function listenOnce(options: {
         return;
       }
 
-      // Chrome's Web Speech API often ends sessions after pauses even with continuous=true.
-      // Auto-restart seamlessly while the user still has the mic open!
       restartTimer = setTimeout(() => {
         if (!settled && !aborted && !stoppedByUser) {
           launchRecognitionSession();
@@ -320,7 +492,6 @@ export function listenOnce(options: {
       } catch {
         // ignore
       }
-      // Also finalize immediately if onend is delayed or already captured
       finish();
     },
     abort: () => {
