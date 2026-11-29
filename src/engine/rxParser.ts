@@ -65,11 +65,9 @@ function extractLeadingDrugPhrase(text: string): string {
 }
 
 function normalizeIndicDigits(text: string): string {
-  const bengaliDigits = '০১২৩৪৫৬৭৮৯';
-  const devanagariDigits = '०१२३४৫৬७८९'.replace('৫', '५');
   return text
-    .replace(/[০-৯]/g, (d) => String(bengaliDigits.indexOf(d)))
-    .replace(/[०-९]/g, (d) => String(devanagariDigits.indexOf(d)));
+    .replace(/[\u09E6-\u09EF]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
+    .replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966));
 }
 
 function findDrugInKnowledge(clauseLower: string): {

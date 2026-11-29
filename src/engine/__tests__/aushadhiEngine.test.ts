@@ -59,6 +59,11 @@ describe('rxParser', () => {
     expect(bengaliScript.items[1].drugName).toBe('Amlodipine');
     expect(bengaliScript.items[1].strength).toBe('5 mg');
     expect(bengaliScript.items[1].slots).toEqual(['night']);
+
+    const hindiDigits = parseDoctorDictation('मेटफॉर्मिन ५००, सुबह शाम खाने के बाद, ३० दिन।');
+    expect(hindiDigits.items[0].drugName).toBe('Metformin');
+    expect(hindiDigits.items[0].strength).toBe('500 mg');
+    expect(hindiDigits.items[0].durationDays).toBe(30);
   });
 
   it('resolves mid-sentence doctor self-corrections cleanly', () => {
