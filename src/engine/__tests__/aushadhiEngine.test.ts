@@ -93,12 +93,33 @@ describe('voiceIntent & grounded Q&A', () => {
     expect(classifyYesNo('Nahi mat karo')).toBe('no');
   });
 
-  it('answers food timing from confirmed Rx and refuses out-of-scope dose change questions', () => {
+  it('answers food timing, Devanagari Hindi, Bengali, and general Rx questions while refusing unsafe or unprescribed queries', () => {
     const seed = createSeedData();
     const foodAns = answerPatientQuestion('Ye goli khaali pet leni hai kya?', seed.items, 'hi');
     expect(foodAns.answered).toBe(true);
     expect(foodAns.spokenText).toContain('खाने के बाद');
 
+    // Real Google STT Devanagari outputs
+    const devanagariFood = answerPatientQuestion('यह गोली खाली पेट लेनी है क्या', seed.items, 'hi');
+    expect(devanagariFood.answered).toBe(true);
+    expect(devanagariFood.spokenText).toContain('खाने के बाद');
+
+    const devanagariPurpose = answerPatientQuestion('एमलोडिपिन किस लिए है', seed.items, 'hi');
+    expect(devanagariPurpose.answered).toBe(true);
+    expect(devanagariPurpose.matchedDrugs).toEqual(['Amlodipine']);
+
+    const devanagariStock = answerPatientQuestion('मेटफॉर्मिन की कितनी गोली बची है', seed.items, 'hi');
+    expect(devanagariStock.answered).toBe(true);
+    expect(devanagariStock.matchedDrugs).toEqual(['Metformin']);
+
+    const devanagariGeneral = answerPatientQuestion('मेरी दवाई के बारे में बताओ', seed.items, 'hi');
+    expect(devanagariGeneral.answered).toBe(true);
+    expect(devanagariGeneral.matchedDrugs).toEqual(['Metformin', 'Amlodipine']);
+
+    const bengaliFood = answerPatientQuestion('এই ওষুধ খালি পেটে খাব কি', seed.items, 'bn');
+    expect(bengaliFood.answered).toBe(true);
+
+    // Must refuse stopping/modifying doses AND must refuse unprescribed drugs
     const unsafeAns = answerPatientQuestion(
       'Can I stop BP medicine if I feel fine?',
       seed.items,
@@ -106,6 +127,9 @@ describe('voiceIntent & grounded Q&A', () => {
     );
     expect(unsafeAns.answered).toBe(false);
     expect(unsafeAns.spokenText).toContain('not in your confirmed prescription');
+
+    const unprescribedAns = answerPatientQuestion('Can I take Dolo 650?', seed.items, 'en');
+    expect(unprescribedAns.answered).toBe(false);
   });
 
   it('builds localized spoken readout in Hindi, Bengali, and English', () => {

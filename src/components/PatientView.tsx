@@ -73,6 +73,11 @@ export function PatientView({
     'Tap "Play Prescription" to hear your medicines in your mother tongue.'
   );
   const [lastHeard, setLastHeard] = useState<string | null>(null);
+  const [qaResult, setQaResult] = useState<{
+    question: string;
+    answer: string;
+    answered: boolean;
+  } | null>(null);
   const [micMode, setMicMode] = useState<ActiveMicMode>(null);
   const [micStatus, setMicStatus] = useState<MicStatus>('starting');
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -164,6 +169,11 @@ export function PatientView({
   const handlePatientQuestion = (question: string) => {
     setLastHeard(question);
     const ans = answerPatientQuestion(question, items, language);
+    setQaResult({
+      question,
+      answer: ans.displayText,
+      answered: ans.answered,
+    });
     speakAndShow(ans.spokenText);
   };
 
@@ -445,6 +455,25 @@ export function PatientView({
                   </button>
                 ))}
               </div>
+              {micMode === 'qa' && (
+                <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-900">
+                  {micStatus === 'hearing_speech'
+                    ? `Hearing: "${lastHeard ?? '...'}" (tap "Tap to Stop" when done)`
+                    : 'Mic live — ask your medicine question in Hindi, Bengali, or English...'}
+                </div>
+              )}
+              {qaResult && (
+                <div
+                  className={`mt-3 rounded-xl border p-3 text-xs ${
+                    qaResult.answered
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                      : 'border-amber-200 bg-amber-50 text-amber-950'
+                  }`}
+                >
+                  <p className="font-bold">You asked: &ldquo;{qaResult.question}&rdquo;</p>
+                  <p className="mt-1 leading-relaxed">{qaResult.answer}</p>
+                </div>
+              )}
             </div>
 
             <div className="border-t border-slate-100 pt-4">
